@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>考試3 病理配對題</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Noto Sans TC","Microsoft JhengHei",sans-serif; background:#0f172a; color:#e2e8f0; min-height:100vh; }
+  header { background:#1e293b; padding:12px 16px; border-bottom:1px solid #334155; display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:1rem; color:#f1f5f9; flex:1; }
+  #score-box { background:#0f172a; padding:4px 12px; border-radius:999px; font-size:0.85rem; color:#94a3b8; white-space:nowrap; }
+  #score-box span { color:#38bdf8; font-weight:700; }
+
+  .tab-row { display:flex; gap:6px; padding:8px 14px; overflow-x:auto; background:#1e293b; border-bottom:1px solid #334155; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
+  .cat-btn { background:#334155; border:none; color:#94a3b8; padding:5px 11px; border-radius:7px; cursor:pointer; font-size:0.78rem; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
+  .cat-btn.active { background:#0284c7; color:#fff; }
+
+  #modes { display:none; gap:5px; padding:7px 14px; background:#162032; border-bottom:1px solid #334155; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  #modes.visible { display:flex; }
+  .mode-btn { background:#1e293b; border:1px solid #334155; color:#94a3b8; padding:4px 12px; border-radius:999px; cursor:pointer; font-size:0.78rem; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
+  .mode-btn.active[data-mode="分子/基因"]  { background:#0369a1; border-color:#0369a1; color:#fff; }
+  .mode-btn.active[data-mode="病理機轉"]   { background:#b45309; border-color:#b45309; color:#fff; }
+  .mode-btn.active[data-mode="典型表現"]   { background:#166534; border-color:#166534; color:#fff; }
+  .mode-btn.active[data-mode="顯微鏡/病理"]{ background:#be123c; border-color:#be123c; color:#fff; }
+  .mode-btn.active[data-mode="高頻考點"]   { background:#6b21a8; border-color:#6b21a8; color:#fff; }
+
+  #controls { padding:8px 14px; display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+  #progress-txt { color:#64748b; font-size:0.8rem; flex:1; }
+  .btn { background:#334155; border:none; color:#e2e8f0; padding:5px 13px; border-radius:7px; cursor:pointer; font-size:0.78rem; -webkit-tap-highlight-color:transparent; }
+  .btn-primary { background:#0284c7; }
+
+  #game { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding:10px 14px; max-width:1100px; margin:0 auto; }
+  .col-header { font-size:0.7rem; text-transform:uppercase; letter-spacing:.07em; color:#64748b; margin-bottom:5px; }
+  .card { background:#1e293b; border:2px solid #334155; border-radius:9px; padding:10px 12px; cursor:pointer; font-size:0.82rem; line-height:1.5; transition:border-color .12s,background .12s; min-height:50px; display:flex; align-items:center; margin-bottom:6px; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  .card.selected { border-color:#f59e0b; background:#1c1800; }
+  .card.correct  { border-color:#22c55e; background:#052e16; color:#86efac; cursor:default; }
+  .card.wrong    { border-color:#ef4444; background:#2d0000; animation:shake .35s; }
+  .card.locked   { cursor:default; opacity:.5; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+  #banner { display:none; text-align:center; padding:24px 16px; }
+  #banner h2 { font-size:1.6rem; color:#38bdf8; margin-bottom:6px; }
+  #banner p  { color:#94a3b8; margin-bottom:14px; }
+
+  @media(max-width:560px){ #game{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧬 病理配對題 — 考試3 內分泌系統</h1>
+  <div id="score-box">得分 <span id="score">0</span> / <span id="total">0</span></div>
+</header>
+<div class="tab-row" id="cats"></div>
+<div id="modes">
+  <button class="mode-btn active" data-mode="分子/基因"   onclick="setMode('分子/基因',this)">🧬 分子/基因</button>
+  <button class="mode-btn" data-mode="病理機轉"           onclick="setMode('病理機轉',this)">⚙️ 病理機轉</button>
+  <button class="mode-btn" data-mode="典型表現"           onclick="setMode('典型表現',this)">🩺 典型表現</button>
+  <button class="mode-btn" data-mode="顯微鏡/病理"        onclick="setMode('顯微鏡/病理',this)">🔬 顯微鏡/病理</button>
+  <button class="mode-btn" data-mode="高頻考點"           onclick="setMode('高頻考點',this)">⭐ 高頻考點</button>
+</div>
+<div id="controls">
+  <span id="progress-txt">選擇上方類別開始</span>
+  <button class="btn btn-primary" id="btn-shuffle" onclick="shuffle()" style="display:none">🔀 重洗</button>
+  <button class="btn" id="btn-reveal" onclick="revealAll()" style="display:none">👁 揭曉</button>
+</div>
+<div id="banner">
+  <h2>🎉 完成！</h2>
+  <p id="banner-msg"></p>
+  <button class="btn btn-primary" onclick="shuffle()">再練一次</button>
+</div>
+<div id="game">
+  <div><div class="col-header">疾病名稱</div><div id="drug-cards"></div></div>
+  <div><div class="col-header" id="right-header">對應資訊</div><div id="mech-cards"></div></div>
+</div>
+
+<script>
+const DATA = {
+
+  "腦下垂體": {
+    "分子/基因": [
+      { drug:"Lactotroph adenoma",      mech:"PIT1、ERα；aggressive 亞型：男性 lactotroph、acidophilic stem cell adenoma" },
+      { drug:"Somatotroph adenoma",     mech:"GNAS mutation（40-60%）、PIT1；可有 mammosomatotroph variant" },
+      { drug:"Corticotroph adenoma",    mech:"TPIT；Crooke cell adenoma 為 aggressive variant" },
+      { drug:"Gonadotroph adenoma",     mech:"SF-1、GATA-2、ERα（多數 hormonally silent）" },
+      { drug:"Thyrotroph adenoma",      mech:"PIT1" },
+      { drug:"Hypopituitarism（先天）", mech:"POU1F1 / PIT1 defect → 先天性 hormone 缺陷" },
+      { drug:"Craniopharyngioma（Adamantinomatous）", mech:"β-catenin mutation（CTNNB1）" },
+      { drug:"Craniopharyngioma（Papillary）",        mech:"BRAF V600E" },
+    ],
+    "病理機轉": [
+      { drug:"Lactotroph adenoma",   mech:"PRL 過高抑制下視丘 GnRH → 生殖軸功能失調（amenorrhea、infertility、loss of libido）" },
+      { drug:"Somatotroph adenoma",  mech:"GH 過多經肝臟刺激 IGF-1，促骨骼與軟組織增生；GH 抗 insulin 效果可合併 DM" },
+      { drug:"Corticotroph adenoma", mech:"ACTH 過多使 adrenal cortex 分泌 cortisol；切除 adrenal 後失去負回饋 → Nelson syndrome" },
+      { drug:"Diabetes insipidus（DI）", mech:"缺 ADH → collecting duct 無法保水 → 大量稀尿 → 因失水多於失鈉而 hypernatremia" },
+      { drug:"SIADH",                mech:"ADH 過高 → 水分過度保留 → 稀釋性低血鈉 → brain edema、神經症狀" },
+      { drug:"Craniopharyngioma",    mech:"Rathke pouch remnant 長成 suprasellar tumor → 壓迫 pituitary / optic pathway" },
+      { drug:"Hypopituitarism",      mech:">75% parenchyma 受損才出現症狀；病因含 apoplexy、Sheehan syndrome、Rathke cleft cyst、放療" },
+    ],
+    "典型表現": [
+      { drug:"Lactotroph adenoma",   mech:"停經、溢乳、性慾低下、不孕；男性 PRL 瘤預後較 aggressive" },
+      { drug:"Somatotroph adenoma",  mech:"小孩：gigantism；成人：acromegaly、prognathism；可合併 DM、HTN、CHF" },
+      { drug:"Corticotroph adenoma", mech:"Hypercortisolism（Cushing disease）；Nelson syndrome：切除 adrenal 後 hyperpigmentation" },
+      { drug:"Macroadenoma（壓迫效應）", mech:"bitemporal hemianopia、頭痛 / 嘔吐 / papilledema、hydrocephalus、CSF rhinorrhea" },
+      { drug:"Diabetes insipidus",   mech:"Polyuria、polydipsia、hypernatremia；治療：desmopressin / 補水" },
+      { drug:"SIADH",                mech:"低血鈉、brain edema；常見原因：small cell lung carcinoma、CNS 病變、藥物" },
+      { drug:"Craniopharyngioma",    mech:"Suprasellar mass effect；bimodal：Adamantinomatous 5-15 歲，Papillary 老年人" },
+    ],
+    "顯微鏡/病理": [
+      { drug:"Lactotroph adenoma",   mech:"常見 psammoma body / calcification + amyloid deposition；paranuclear Golgi pattern；acidophilic stem cell 有 giant mitochondria" },
+      { drug:"Somatotroph adenoma（SGSA）",  mech:"fibrous body（CAM5.2 染出）；sparsely granulated 為 aggressive；nuclear pleomorphism 不代表差預後" },
+      { drug:"Corticotroph adenoma", mech:"PAS(+)；ACTH IHC(+)；Crooke hyaline change（keratin filament 堆積）" },
+      { drug:"Craniopharyngioma（Adamantinomatous）", mech:"solid/cystic、multiloculated；wet keratin、calcification、peripheral palisading、stellate reticulum" },
+      { drug:"Craniopharyngioma（Papillary）",        mech:"無 calcification；有 fibrovascular core；較均勻實心" },
+      { drug:"Pituitary carcinoma",  mech:"組織可和 adenoma 很像；只靠核 atypia 不足診斷；必須有 metastasis 才能診斷" },
+    ],
+    "高頻考點": [
+      { drug:"Lactotroph adenoma",         mech:"鈣化 + amyloid（必記）；男性 lactotroph adenoma = aggressive" },
+      { drug:"Somatotroph adenoma（SGSA）", mech:"SGSA = aggressive；densely granulated adenoma 與 aggressive 無關" },
+      { drug:"Corticotroph adenoma",        mech:"PAS(+)、Crooke hyaline change；Nelson syndrome = 切除 adrenal 後 ACTH 繼續高" },
+      { drug:"Pituitary carcinoma",         mech:"沒有 metastasis 就不能叫 carcinoma（必記）" },
+      { drug:"Pituitary adenoma 分類軸",    mech:"現在以 transcription factor + hormone lineage 為主，不只看酸鹼染色" },
+      { drug:"Craniopharyngioma 鑑別",      mech:"小孩 + calcification + wet keratin = Adamantinomatous；老人 + BRAF + 無 calcification = Papillary" },
+      { drug:"Aggressive adenoma 六亞型",   mech:"SGSA、男性 lactotroph、acidophilic stem cell、silent corticotroph、Crooke cell adenoma、Plurihormonal PIT-1 positive" },
+    ],
+  },
+
+  "甲狀腺": {
+    "分子/基因": [
+      { drug:"Hashimoto thyroiditis",  mech:"anti-TPO、anti-thyroglobulin；HLA-DR3 / DR5 / B8 相關" },
+      { drug:"Riedel thyroiditis",     mech:"IgG4-related disease（廣泛纖維化）" },
+      { drug:"Graves disease",         mech:"TSI / anti-TSH receptor antibody → 持續刺激 TSH receptor" },
+      { drug:"PTC",                    mech:"BRAF V600E（最重要）；RET/PTC rearrangement；NTRK rearrangement" },
+      { drug:"FTC",                    mech:"RAS mutation；PAX8-PPARG fusion；PI3K/AKT pathway" },
+      { drug:"MTC",                    mech:"RET point mutation；Familial：MEN-2A、MEN-2B、FMTC" },
+      { drug:"Anaplastic carcinoma",   mech:"TP53（主）；β-catenin；常由分化型癌 dedifferentiate 而來" },
+      { drug:"NIFTP",                  mech:"RAS mutation；PAX8-PPARG fusion；BRAF K601E；不應有 BRAF V600E / TERT" },
+      { drug:"Follicular adenoma",     mech:"TSHR、GNAS、EZH1；也可見 PAX8-PPARG、RAS/PIK3CA" },
+    ],
+    "病理機轉": [
+      { drug:"Simple goiter",          mech:"合成 TH 不足 → TSH↑ → follicular cell hypertrophy / hyperplasia → 維持 euthyroid（暫時）" },
+      { drug:"Hashimoto thyroiditis",  mech:"自體免疫破壞 follicle → 釋放 colloid hormone → 先短暫 thyrotoxicosis → 後 hypothyroidism" },
+      { drug:"De Quervain thyroiditis",mech:"病毒後 T cell 交叉反應 → 打破 follicle → 釋放已合成的 T3/T4 → 先 hyper → 再 hypo → 自限" },
+      { drug:"Riedel thyroiditis",     mech:"IgG4-related fibrosis 向 gland 外生長 → 甲狀腺固定、硬、像惡性腫瘤" },
+      { drug:"Graves disease",         mech:"TSI 持續刺激 TSH receptor → 真正的持續製造過多甲狀腺素 → diffuse hyperplasia" },
+      { drug:"PTC",                    mech:"MAPK pathway 持續活化 → 最早、最穩定的變化反映在核（診斷靠 cytology，不靠 architecture）" },
+      { drug:"FTC",                    mech:"FTC 診斷靠 capsular / vascular invasion → 穿出後沿血流轉移到 bone / lung / liver" },
+      { drug:"Anaplastic carcinoma",   mech:"分化型癌持續累積 mutation 後去分化 → 失去 follicular 分化能力 → 快速生長、侵襲兇猛" },
+    ],
+    "典型表現": [
+      { drug:"Hashimoto thyroiditis",  mech:"無痛、兩側對稱 diffuse enlargement；碘充足地區最常見 primary hypothyroidism；F:M 10-20:1" },
+      { drug:"De Quervain thyroiditis",mech:"最常見症狀：radiating neck pain；發燒、倦怠；可 hyperthyroidism 2-6 週；多 self-limited" },
+      { drug:"Riedel thyroiditis",     mech:"甲狀腺很硬、固定不動、臨床像惡性腫瘤；不可移動" },
+      { drug:"Graves disease",         mech:"Triad：hyperthyroidism + infiltrative ophthalmopathy（proptosis）+ pretibial myxedema" },
+      { drug:"PTC",                    mech:"常先以 cervical lymph node mass 表現；淋巴轉移常見但預後佳（10 年 >95%）" },
+      { drug:"MTC",                    mech:"palpable mass；calcitonin 可作指標；可有 diarrhea、flushing、hyperpigmentation（paraneoplastic）" },
+      { drug:"Anaplastic carcinoma",   mech:"rapidly enlarging bulky neck mass；dyspnea、dysphagia、hoarseness；常已侵犯鄰近組織" },
+      { drug:"Cretinism",              mech:"CNS 發育不全、short stature、protruding tongue、umbilical hernia（發育期 hypothyroidism）" },
+    ],
+    "顯微鏡/病理": [
+      { drug:"Hashimoto thyroiditis",  mech:"mononuclear infiltrate + germinal centers + atrophic follicles + Hürthle cell change（eosinophilic 細胞質、核大、明顯核仁）" },
+      { drug:"Graves disease",         mech:"papillary hyperplasia、pale colloid、scalloped margins；雙側對稱 meaty 腫大" },
+      { drug:"De Quervain thyroiditis",mech:"早期 neutrophils / microabscess → 後期 granuloma + multinucleated giant cells；capsule 完整" },
+      { drug:"PTC",                    mech:"核三聯徵：ground-glass nuclei / nuclear groove / intranuclear pseudoinclusion；psammoma body；true papilla 有 fibrovascular core" },
+      { drug:"FTC",                    mech:"診斷看 full-thickness capsular invasion 或 capsule 外 vascular invasion；uniform small follicles" },
+      { drug:"MTC",                    mech:"amyloid deposition（Congo red 蘋果綠）；salt-and-pepper chromatin；organoid arrangement；MEN2 非腫瘤區可見 C-cell hyperplasia" },
+      { drug:"Follicular adenoma",     mech:"well-encapsulated solitary nodule；uniform microfollicles；colloid 少；壓迫鄰近正常 gland" },
+      { drug:"Anaplastic carcinoma",   mech:"giant cell / spindle cell；sheet-like growth；mitosis 多；分化差；侵犯 soft tissue" },
+    ],
+    "高頻考點": [
+      { drug:"Thyroiditis 鑑別",       mech:"Hashimoto：無痛 + Hürthle；De Quervain：會痛 + giant cell granuloma；Riedel：會沾黏 + IgG4 fibrosis" },
+      { drug:"Thyroid neoplasm 鑑別",  mech:"PTC 看核（核三聯徵）；FTC 看 invasion（非細胞 atypia）；MTC 看 amyloid / calcitonin" },
+      { drug:"PTC",                    mech:"BRAF V600E 最重要；psammoma body；淋巴轉移；10 年 >95% 存活" },
+      { drug:"FTC vs Adenoma",         mech:"兩者只能靠 invasion 分：adenoma 無 invasion；FTC 有 capsular/vascular invasion" },
+      { drug:"MTC",                    mech:"RET point mutation + amyloid；PTC 看 psammoma、MTC 看 amyloid（必記對比）" },
+      { drug:"NIFTP",                  mech:"有 PTC 核特徵但無 invasion → 不是 carcinoma；不能有 psammoma body" },
+      { drug:"Hashimoto",              mech:"增加 B-cell lymphoma 與 PTC 風險；Hürthle cell change 為辨識重點" },
+      { drug:"Anaplastic carcinoma",   mech:"所有 thyroid cancer 中預後最差；多在 1 年內死亡" },
+    ],
+  },
+
+  "腎上腺": {
+    "分子/基因": [
+      { drug:"Cushing syndrome（PPNAD）",    mech:"PRKAR1A mutation（與 Carney complex 相關）" },
+      { drug:"Primary hyperaldosteronism（罕見型）", mech:"CYP11B1 / CYP11B2 fusion → glucocorticoid-remediable hyperaldosteronism" },
+      { drug:"CAH（最常見型）",              mech:"CYP21A2 inactivation → 21-hydroxylase deficiency（佔 CAH >90%）" },
+      { drug:"Addison disease（autoimmune）", mech:"APS1：AIRE mutation；Adrenoleukodystrophy：ABCD1" },
+      { drug:"Adrenocortical carcinoma",    mech:"Li-Fraumeni（TP53）；Beckwith-Wiedemann syndrome" },
+      { drug:"Pheochromocytoma（familial）", mech:"RET、NF1、VHL、SDH（familial 較年輕、較常 bilateral）" },
+    ],
+    "病理機轉": [
+      { drug:"Cushing syndrome（ACTH-dependent）",  mech:"ACTH 過高刺激兩側 adrenal cortex → bilateral hyperplasia / nodularity" },
+      { drug:"Cushing syndrome（ACTH-independent）", mech:"Adrenal adenoma/carcinoma 自己分泌 cortisol → ACTH 受壓低 → 非腫瘤 cortex 萎縮" },
+      { drug:"Primary hyperaldosteronism",          mech:"aldosterone 讓腎臟留鈉保水排鉀 → hypertension + hypokalemia" },
+      { drug:"CAH（21-hydroxylase deficiency）",    mech:"Cortisol/aldosterone ↓ → androgen 分流↑；cortisol 低放開 ACTH → 雙側 adrenal hyperplasia" },
+      { drug:"Waterhouse-Friderichsen syndrome",    mech:"Sepsis/DIC 雙側 adrenal 大出血 → 同時失去 cortisol + aldosterone → 快速 shock" },
+      { drug:"Addison disease",                     mech:"Primary cortex 壞掉後 cortisol 與 aldosterone 一起低；POMC/MSH 上升 → hyperpigmentation" },
+      { drug:"Secondary adrenal insufficiency",     mech:"上游 ACTH 不足只明顯影響 cortisol；aldosterone 仍受 RAAS 控制 → 無明顯高鉀、無色素沉著" },
+      { drug:"Pheochromocytoma",                    mech:"腫瘤陣發性分泌 catecholamine → paroxysmal HTN、palpitation、sweating（陣發性症狀）" },
+    ],
+    "典型表現": [
+      { drug:"Cushing syndrome",           mech:"Central obesity、moon face、facial plethora、thin skin、easy bruising、HTN、glucose intolerance、striae、osteopenia" },
+      { drug:"Primary hyperaldosteronism", mech:"低 renin、hypernatremia、hypokalemia、HTN；weakness、paresthesia；LVH" },
+      { drug:"CAH（salt-wasting）",        mech:"新生兒 hyponatremia、hyperkalemia、hypotension + virilization；出生 1-2 週內發生" },
+      { drug:"Waterhouse-Friderichsen syndrome", mech:"shock、severe hypotension、purpura（DIC）、septic shock；主要病原體 Neisseria meningitidis" },
+      { drug:"Addison disease",            mech:"Hyperpigmentation、hyperkalemia、hyponatremia、hypotension、hypoglycemia；遇 stress 可 adrenal crisis" },
+      { drug:"Pheochromocytoma",           mech:"Paroxysmal HTN、tachycardia、palpitation、headache、sweating、tremor；尿中 VMA 升高" },
+    ],
+    "顯微鏡/病理": [
+      { drug:"外源性 Cushing syndrome",   mech:"腎上腺皮質萎縮（cortical atrophy）：外源性 cortisol 最常見形態" },
+      { drug:"Pituitary（Cushing）",      mech:"Crooke hyaline change（keratin filament 堆積在 corticotroph）" },
+      { drug:"Adrenocortical adenoma",    mech:"Gross：黃色；Micro：lipid-rich vacuolated cells，nest 周圍有微血管圍住；無 mitosis / necrosis" },
+      { drug:"Adrenocortical carcinoma",  mech:"Gross：比 adenoma 更深色；Micro：pleomorphism + vascular invasion（最重要診斷特徵）" },
+      { drug:"Pheochromocytoma",          mech:"zellballen pattern；salt-and-pepper chromatin；chromogranin/synaptophysin(+)；sustentacular cell S100(+)" },
+      { drug:"Waterhouse-Friderichsen",   mech:"雙側 adrenal hemorrhage + necrosis" },
+      { drug:"CAH",                       mech:"雙側 adrenal cortical hyperplasia；pituitary corticotroph hyperplasia" },
+    ],
+    "高頻考點": [
+      { drug:"Cushing syndrome 判斷順序",  mech:"先抽 ACTH 判斷 dependent/independent，不是先猜 morphology；外源性 cortisol 過多 = adrenal cortical atrophy（必記）" },
+      { drug:"Primary hyperaldosteronism", mech:"最常見：bilateral idiopathic hyperaldosteronism（60%）；Conn syndrome = aldosterone-secreting adenoma（第二常見）" },
+      { drug:"CAH",                        mech:"21-hydroxylase deficiency 佔 >90%；salt-wasting 型臨床最嚴重（三聯徵：低鈉+高鉀+低血壓+virilization）" },
+      { drug:"Addison disease",            mech:"Primary 才有 hyperpigmentation；>90% cortex 受損才出現症狀；APS2 合併 autoimmune thyroiditis + T1DM" },
+      { drug:"Pheochromocytoma 口訣",      mech:"10% tumor（雙側、惡性、家族、異位）；zellballen；S100 染 sustentacular cell；WHO 傾向皆有惡性潛能" },
+      { drug:"Adrenal cortex zone 對應",   mech:"Zona glomerulosa → aldosterone；Zona fasciculata → cortisol；Zona reticularis → sex steroid" },
+    ],
+  },
+
+  "副甲狀腺": {
+    "分子/基因": [
+      { drug:"Parathyroid adenoma（sporadic）", mech:"CCND1 inversion → cyclin D1 overexpression；MEN1 mutation" },
+      { drug:"Parathyroid adenoma（familial）", mech:"MEN1 / MEN2A；CASR LOF → familial hypocalciuric hypercalcemia" },
+      { drug:"Parathyroid carcinoma",           mech:"CDC73 / parafibromin；jaw tumor syndrome 為 germline CDC73 mutation" },
+      { drug:"Hypoparathyroidism（autoimmune）", mech:"AIRE mutation（APS1）" },
+      { drug:"Hypoparathyroidism（congenital）", mech:"CASR gain-of-function（AD 亞型）" },
+      { drug:"Pseudohypoparathyroidism",        mech:"PTH receptor / downstream signaling defect（可合併 TSH / FSH / LH resistance）" },
+    ],
+    "病理機轉": [
+      { drug:"Primary hyperparathyroidism",  mech:"PTH↑ → bone resorption↑、腎臟回收 Ca↑、排磷↑、1α-hydroxylase 活化 → 血鈣持續上升" },
+      { drug:"Parathyroid adenoma",          mech:"單株增生把 PTH set point 往上推 → 病人維持在偏高血鈣（緩慢上升，非急性衝高）" },
+      { drug:"Secondary hyperparathyroidism", mech:"CKD → 磷滯留 + active vitamin D ↓ → 血鈣相對低 → 正常副甲腺代償性多分泌 PTH" },
+      { drug:"Tertiary hyperparathyroidism",  mech:"長期 secondary 刺激後，增生的副甲腺脫離負回饋控制 → 就算血鈣回來也繼續分泌 PTH" },
+      { drug:"Hypoparathyroidism",            mech:"PTH 低 → 神經肌肉細胞膜穩定性下降 → tetany、麻木、抽搐（excitable cells 過度興奮）" },
+      { drug:"Pseudohypoparathyroidism",      mech:"問題在 receptor / signaling（不在 hormone）→ PTH 夠但 target organ 接不到訊號 → 低鈣" },
+    ],
+    "典型表現": [
+      { drug:"Primary hyperparathyroidism",  mech:"多數 asymptomatic；若有症狀：bones, stones, groans, psychic moans；symptomatic hypercalcemia 反而先想 malignancy" },
+      { drug:"Secondary hyperparathyroidism", mech:"PTH↑、Ca 通常低或正常；以 CKD / 腎衰竭症狀為主；可有 calciphylaxis" },
+      { drug:"Tertiary hyperparathyroidism",  mech:"持續 PTH 高 → 轉成高血鈣；常需手術；PTH↑ Ca↑（類似 primary）" },
+      { drug:"Hypoparathyroidism",            mech:"低血鈣、tetany、circumoral numbness、paresthesia、seizure、Trousseau sign、Chvostek sign、QT prolongation、cataract" },
+      { drug:"Pseudohypoparathyroidism",      mech:"PTH 正常或高，但 Ca 拉不起來；表現為 hypocalcemia；補 PTH 沒有效果" },
+      { drug:"Malignancy-induced hypercalcemia", mech:"常由 PTHrP 造成（非 PTH）；最常見癌別：lung SCC；也含 multiple myeloma、breast cancer" },
+    ],
+    "顯微鏡/病理": [
+      { drug:"Parathyroid adenoma",          mech:"Gross：solitary reddish-brown nodule；Micro：well-circumscribed、chief cell adenoma 最常見、adipose tissue 很少" },
+      { drug:"Primary hyperparathyroidism（骨）", mech:"osteoporosis；brown tumor；osteitis fibrosa cystica" },
+      { drug:"Parathyroid carcinoma",        mech:"可能 circumscribed，也可能 grossly invasive；local invasion 或 distant metastasis 為必要診斷條件" },
+      { drug:"Primary parathyroid hyperplasia", mech:"多為 chief cell hyperplasia；大小常不對稱；>=2 顆（常四顆）一起增生" },
+    ],
+    "高頻考點": [
+      { drug:"PTH / Ca 快速記憶",            mech:"Primary：PTH↑ Ca↑；Secondary：PTH↑ Ca↓/N；Tertiary：PTH↑ Ca↑；Hypo-PTH：PTH↓ Ca↓；Pseudo-hypo：PTH N/↑ Ca↓" },
+      { drug:"Parathyroid adenoma vs Hyperplasia", mech:"1 顆 = adenoma；>=2 顆才叫 hyperplasia；不能靠 atypia 區分良惡性（同 thyroid）" },
+      { drug:"Parathyroid carcinoma",        mech:"CDC73 mutation；invasion/metastasis 是診斷條件；和 adenoma 最大差別是 invasion" },
+      { drug:"Primary hyper-PTH 最常見原因", mech:"Adenoma（85-95%）> primary hyperplasia（5-10%）> carcinoma（rare）" },
+      { drug:"Symptomatic hypercalcemia",    mech:"最常見原因是 malignancy（非 primary hyperparathyroidism）；PTHrP 造成" },
+      { drug:"Hypoparathyroidism 最常見原因", mech:"甲狀腺手術併發症（最常見）；自體免疫次之" },
+      { drug:"Pseudohypoparathyroidism",     mech:"補 PTH 沒用；B11 補充：可合併 TSH/FSH/LH resistance（downstream signaling 缺陷）" },
+    ],
+  },
+
+  "DM／胰臟": {
+    "分子/基因": [
+      { drug:"Type 1 DM",           mech:"HLA-DR3 / DR4、DQ8；也與 insulin gene promoter、CTLA4、PTPN22、APS1 有關" },
+      { drug:"Type 2 DM",           mech:"多基因；同卵雙胞胎 concordance >90%（比 T1 更強）；與 obesity、incretin effect、amyloid deposition 有關" },
+      { drug:"MODY（Maturity-onset DM of the young）", mech:"單基因缺陷（AD 遺傳）；如 HNF-1α、glucokinase mutation" },
+    ],
+    "病理機轉": [
+      { drug:"Type 1 DM",  mech:"絕對 insulin 缺乏 → catabolic state → 葡萄糖進不去細胞 → 脂肪蛋白分解 → 快速消瘦、容易 DKA" },
+      { drug:"Type 2 DM",  mech:"先 insulin resistance → β-cell 分泌更多 insulin 撐住；久了 β-cell dysfunction → prediabetes → overt DM" },
+      { drug:"DKA",        mech:"無 insulin → 肝臟大量轉脂肪酸成 ketone body + 高血糖 osmotic diuresis → 脫水 + 酸中毒" },
+      { drug:"HHS",        mech:"仍保留一點 insulin 足以壓住 ketogenesis，但不足以壓高血糖 → 極端高滲透壓與脫水（非酮酸中毒）" },
+      { drug:"DM 慢性血管併發症", mech:"長期高血糖經 AGE、PKC、oxidative stress 傷害血管 → 真正的死亡原因" },
+      { drug:"Gestational DM", mech:"懷孕使 insulin resistance 上升（hPL、prolactin 等 diabetogenic hormone 增加）" },
+    ],
+    "典型表現": [
+      { drug:"Type 1 DM",  mech:"onset 較 abrupt；年輕、偏瘦；三多症狀；急性併發症常為 DKA；自體抗體(+)" },
+      { drug:"Type 2 DM",  mech:"onset insidious；中老年、肥胖；多與 HTN、dyslipidemia 並存；急性重症偏 HHS" },
+      { drug:"DKA",        mech:"glucose 約 250-600 mg/dL；ketonemia / ketonuria；metabolic acidosis；Kussmaul breathing；嚴重可 coma" },
+      { drug:"HHS",        mech:"glucose 常 600-1200 mg/dL；無 acidosis、無 Kussmaul breathing；cardiovascular collapse；嚴重脫水" },
+      { drug:"Gestational DM", mech:"多在產後恢復；Pregestational DM 胎兒可有流產、先天畸形、macrosomia" },
+      { drug:"Type 3c DM（pancreatogenic）", mech:"常由 chronic pancreatitis、neoplasm、pancreatectomy 引起；etiology 像 T1，步調像 T2" },
+    ],
+    "顯微鏡/病理": [
+      { drug:"Type 1 DM（胰島）",  mech:"胰島數量/大小減少；leukocytic infiltration（insulitis）" },
+      { drug:"Type 2 DM（胰島）",  mech:"胰島質量稍減；amyloid deposition（islet amyloid polypeptide）" },
+      { drug:"Diabetic nephropathy", mech:"Kimmelstiel-Wilson nodules；fibrin caps；capsular drops；hyaline arteriolosclerosis" },
+      { drug:"Diabetic retinopathy", mech:"neovascularization；進展到 proliferative stage 後不可逆（成人失明首要原因）" },
+      { drug:"Diabetic neuropathy",  mech:"glove-and-stocking sensory loss；autonomic neuropathy；mononeuropathy" },
+    ],
+    "高頻考點": [
+      { drug:"Type 1 vs Type 2 核心對比", mech:"T1：autoimmune、年輕、瘦、abrupt、DKA；T2：obesity、insulin resistance、insidious、HHS；T2 twin concordance >90%" },
+      { drug:"DKA vs HHS 對比",           mech:"DKA：glucose 250-600、有 ketone、有 Kussmaul（T1 常見）；HHS：glucose 600-1200、無 ketone、無 Kussmaul（T2 常見）" },
+      { drug:"DM 診斷 criteria（4 取 1）", mech:"FBG ≥126；random glucose ≥200 + 症狀；OGTT 2hr ≥200；HbA1c ≥6.5%（只有 random glucose 把症狀寫進 criteria）" },
+      { drug:"DM 三大三小血管併發症",     mech:"三大血管：MI、CVA、PAOD；三小血管：nephropathy、retinopathy、neuropathy（真正提高死亡率的是慢性血管併發症）" },
+      { drug:"DM 腎病（台灣 ESRD 首因）", mech:"Kimmelstiel-Wilson nodules 為標誌性病理；20 年內 >75% T1D 可進展到 ESRD" },
+      { drug:"DKA 誘因",                  mech:"忘記打 insulin / 感染（infection）是最典型誘因" },
+    ],
+  },
+
+  "PanNEN": {
+    "分子/基因": [
+      { drug:"PanNET",  mech:"MEN1（45%）、ATRX/DAXX（45%）、TSC2/PTEN（15%）；genomic stable" },
+      { drug:"PanNEC",  mech:"TP53、RB、CDKN2A；genomic unstable（分化差、高度惡性）" },
+      { drug:"Insulinoma（功能性）", mech:"屬 PanNET；可見 amyloid deposition；多數 sporadic" },
+      { drug:"Gastrinoma（MEN1）",   mech:"MEN1 病人中特別常見；病灶常在 gastrinoma triangle" },
+    ],
+    "病理機轉": [
+      { drug:"PanNET",          mech:"雖細胞分化較好，惡性度不靠 atypia 判讀，而是看 grade、stage、functional status" },
+      { drug:"PanNEC",          mech:"TP53/RB 等 cell-cycle 路徑失控 → 快速失去分化 → 高度增殖、壞死多、預後極差" },
+      { drug:"Non-functioning NET", mech:"無 paraneoplastic syndrome 提醒臨床 → 最常拖到腫瘤長大或轉移才被發現" },
+      { drug:"Insulinoma",      mech:"腫瘤不受血糖高低控制地分泌 insulin → 反覆低血糖（不是飯後高血糖）" },
+      { drug:"Gastrinoma",      mech:"gastrin 過多持續推 parietal cell 分泌胃酸 → multiple ulcers + diarrhea（胃酸過多主導）" },
+      { drug:"VIPoma",          mech:"VIP 過多 → 腸道 chloride 分泌過多 → WDHA（watery diarrhea, hypokalemia, achlorhydria）" },
+    ],
+    "典型表現": [
+      { drug:"Insulinoma",      mech:"Hypoglycemia；Whipple triad：低血糖症狀 + 血糖 <40 + 補 glucose 後改善" },
+      { drug:"Gastrinoma（ZES）", mech:"Multiple ulcers + diarrhea；潰瘍可在不典型位置；對一般 PPI 治療反應差" },
+      { drug:"VIPoma",          mech:"WDHA syndrome（watery diarrhea, hypokalemia, achlorhydria）" },
+      { drug:"Glucagonoma",     mech:"DM、skin rash（necrolytic migratory erythema）、anemia" },
+      { drug:"Somatostatinoma", mech:"DM、gallstone、hypochlorhydria（somatostatin 抑制多種 GI hormone）" },
+      { drug:"Carcinoid（serotonin tumor）", mech:"carcinoid syndrome：flushing、diarrhea；多見於轉移後（肝臟滅活 serotonin）" },
+    ],
+    "顯微鏡/病理": [
+      { drug:"PanNET",     mech:"trabecular / reticular pattern；salt-and-pepper chromatin；血流豐富；Ki-67 / mitotic rate 決定 grade" },
+      { drug:"PanNEC",     mech:"Small cell / large cell type；necrosis 多；高度增殖（Ki-67 高）" },
+      { drug:"Insulinoma", mech:"可見 amyloid deposition（islet amyloid polypeptide）" },
+    ],
+    "高頻考點": [
+      { drug:"NET vs NEC 核心對比",      mech:"PanNET = well differentiated、genomic stable、預後可變；PanNEC = poorly differentiated、genomic unstable、接近 100% 死亡率" },
+      { drug:"Functioning vs Non-functioning", mech:"Non-functioning 最常見（70-80%）；因缺乏內分泌症狀而晚發現、預後較差" },
+      { drug:"Insulinoma vs Gastrinoma",  mech:"Insulinoma：最常見 functioning NET、90% benign、早期發現、預後佳；Gastrinoma：常 >2 cm、多有 LN/liver metastasis、預後較差" },
+      { drug:"PanNET 預後決定因素",       mech:"grade（Ki-67 / mitotic rate）+ stage（size、LN / liver metastasis）；ATRX/DAXX 異常 → shorter survival" },
+      { drug:"Gastrinoma triangle",       mech:"膽囊管 / 十二指腸 / 胰頭三角區；gastrinoma 好發位置" },
+      { drug:"PanNEN 大分類軸",           mech:"分化程度軸：PanNET/PanNEC；功能軸：functioning/non-functioning；兩軸合看才能判預後" },
+    ],
+  },
+
+};
+
+// ---- State ----
+let currentCategory = null;
+let currentMode = "分子/基因";
+let pairs = [], drugOrder = [], mechOrder = [];
+let matched = new Set();
+let selectedDrug = null, selectedMech = null;
+let score = 0;
+
+// ---- Build category tabs ----
+const catsDiv = document.getElementById("cats");
+Object.keys(DATA).forEach(cat => {
+  const btn = document.createElement("button");
+  btn.className = "cat-btn";
+  btn.textContent = cat;
+  btn.onclick = function(){ loadCategory(cat, btn); };
+  catsDiv.appendChild(btn);
+});
+
+function loadCategory(cat, btn) {
+  currentCategory = cat;
+  document.querySelectorAll(".cat-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  document.getElementById("modes").classList.add("visible");
+  startGame();
+}
+
+function setMode(mode, btn) {
+  currentMode = mode;
+  document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  if (currentCategory) startGame();
+}
+
+function startGame() {
+  const raw = DATA[currentCategory][currentMode];
+  if (!raw || raw.length === 0) {
+    document.getElementById("drug-cards").innerHTML = "<div style='color:#64748b;padding:16px'>此分類暫無資料</div>";
+    document.getElementById("mech-cards").innerHTML = "";
+    return;
+  }
+  pairs = raw.map((p, i) => ({...p, id: i}));
+  matched.clear(); selectedDrug = null; selectedMech = null; score = 0;
+  document.getElementById("score").textContent = 0;
+  document.getElementById("total").textContent = pairs.length;
+  document.getElementById("banner").style.display = "none";
+  document.getElementById("btn-shuffle").style.display = "";
+  document.getElementById("btn-reveal").style.display = "";
+  const labels = { "分子/基因":"分子 / 基因", "病理機轉":"成因 / 病理機轉", "典型表現":"典型表現 / 檢驗", "顯微鏡/病理":"顯微鏡 / 病理特徵", "高頻考點":"預後 / 高頻考點" };
+  document.getElementById("right-header").textContent = labels[currentMode] || currentMode;
+  renderGame();
+}
+
+function shuffle() { if (currentCategory) startGame(); }
+
+function renderGame() {
+  drugOrder = pairs.map(p => p.id);
+  mechOrder = shuffleArr(pairs.map(p => p.id));
+  const dc = document.getElementById("drug-cards");
+  const mc = document.getElementById("mech-cards");
+  dc.innerHTML = ""; mc.innerHTML = "";
+  drugOrder.forEach(id => dc.appendChild(makeCard(pairs[id].drug, "drug", id)));
+  mechOrder.forEach(id => mc.appendChild(makeCard(pairs[id].mech, "mech", id)));
+  updateProgress();
+}
+
+function makeCard(text, type, id) {
+  const el = document.createElement("div");
+  el.className = "card";
+  el.dataset.id = id; el.dataset.type = type;
+  el.textContent = text;
+  el.onclick = function(){ onCardClick(type, id, el); };
+  return el;
+}
+
+function onCardClick(type, id, el) {
+  if (matched.has(id)) return;
+  if (type === "drug") {
+    document.querySelectorAll(".card[data-type=drug]").forEach(c => c.classList.remove("selected"));
+    if (selectedDrug === id) { selectedDrug = null; return; }
+    selectedDrug = id; el.classList.add("selected");
+  } else {
+    document.querySelectorAll(".card[data-type=mech]").forEach(c => c.classList.remove("selected"));
+    if (selectedMech === id) { selectedMech = null; return; }
+    selectedMech = id; el.classList.add("selected");
+  }
+  tryMatch();
+}
+
+function tryMatch() {
+  if (selectedDrug === null || selectedMech === null) return;
+  const dEl = document.querySelector('.card[data-type=drug][data-id="'+selectedDrug+'"]');
+  const mEl = document.querySelector('.card[data-type=mech][data-id="'+selectedMech+'"]');
+  if (selectedDrug === selectedMech) {
+    matched.add(selectedDrug); score++;
+    document.getElementById("score").textContent = score;
+    dEl.classList.remove("selected"); mEl.classList.remove("selected");
+    dEl.classList.add("correct","locked"); mEl.classList.add("correct","locked");
+    dEl.onclick = null; mEl.onclick = null;
+    selectedDrug = null; selectedMech = null;
+    updateProgress();
+    if (matched.size === pairs.length) setTimeout(showBanner, 350);
+  } else {
+    dEl.classList.add("wrong"); mEl.classList.add("wrong");
+    setTimeout(function(){ dEl.classList.remove("wrong","selected"); mEl.classList.remove("wrong","selected"); }, 600);
+    selectedDrug = null; selectedMech = null;
+  }
+}
+
+function updateProgress() {
+  document.getElementById("progress-txt").textContent = currentCategory
+    ? currentCategory + "【" + currentMode + "】：" + matched.size + " / " + pairs.length
+    : "選擇上方類別開始";
+}
+
+function revealAll() {
+  if (!currentCategory) return;
+  pairs.forEach(function(p) {
+    if (!matched.has(p.id)) {
+      const dEl = document.querySelector('.card[data-type=drug][data-id="'+p.id+'"]');
+      const mEl = document.querySelector('.card[data-type=mech][data-id="'+p.id+'"]');
+      if (dEl) { dEl.classList.add("correct","locked"); dEl.classList.remove("selected"); dEl.onclick=null; }
+      if (mEl) { mEl.classList.add("correct","locked"); mEl.classList.remove("selected"); mEl.onclick=null; }
+      matched.add(p.id);
+    }
+  });
+  updateProgress();
+}
+
+function showBanner() {
+  document.getElementById("banner").style.display = "block";
+  document.getElementById("banner-msg").textContent = "答對 " + score + " / " + pairs.length + " 題。點「再練一次」可重新洗牌。";
+}
+
+function shuffleArr(arr) {
+  const a = arr.slice();
+  for (let i = a.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+// Load first category
+const firstBtn = document.querySelector(".cat-btn");
+loadCategory(Object.keys(DATA)[0], firstBtn);
+</script>
+</body>
+</html>
